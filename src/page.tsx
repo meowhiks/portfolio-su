@@ -142,6 +142,8 @@ export default function Portfolio() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [fasOpen, setFasOpen] = useState(false);
   const [form, setForm] = useState({ name: "", email: "", msg: "" });
+  const [submitState, setSubmitState] = useState<"idle" | "sending" | "success" | "error">("idle");
+  const [submitError, setSubmitError] = useState("");
   const fasRef = useRef<HTMLDivElement | null>(null);
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const isDark = theme === "dark";
@@ -224,6 +226,42 @@ export default function Portfolio() {
   const go = (id: string) => {
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
     setMenuOpen(false);
+  };
+
+  const handleContactSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!form.name.trim() || !form.email.trim() || !form.msg.trim()) {
+      setSubmitState("error");
+      setSubmitError("Заполни все поля перед отправкой.");
+      return;
+    }
+
+    setSubmitState("sending");
+    setSubmitError("");
+    try {
+      const res = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: form.name.trim(),
+          email: form.email.trim(),
+          message: form.msg.trim(),
+          source: "portfolio",
+          sentAt: new Date().toISOString(),
+        }),
+      });
+
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok || payload?.ok === false) {
+        throw new Error(payload?.error || "Не удалось отправить сообщение.");
+      }
+
+      setSubmitState("success");
+      setForm({ name: "", email: "", msg: "" });
+    } catch (err) {
+      setSubmitState("error");
+      setSubmitError(err instanceof Error ? err.message : "Ошибка отправки.");
+    }
   };
 
   const nav = [
@@ -595,7 +633,10 @@ export default function Portfolio() {
           transition: background .18s, transform .18s;
         }
         .form-submit:hover { background: var(--accent-d); transform: translateY(-1px); }
+        .form-submit:disabled { opacity: .72; cursor: wait; transform: none; }
         .form-note { font-family: 'Geist Mono', monospace; font-size: 10px; color: var(--text3); text-align: center; letter-spacing: .04em; }
+        .form-note.ok { color: #16a34a; }
+        .form-note.err { color: #dc2626; }
 
         /* FAB / FAS */
         .fab-wrap { position: fixed; right: 16px; bottom: 16px; z-index: 300; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
@@ -881,7 +922,7 @@ export default function Portfolio() {
             </div>
             <R delay={200}>
               <div className="form-box">
-                <form className="form-inner" onSubmit={(e) => e.preventDefault()}>
+                <form className="form-inner" onSubmit={handleContactSubmit}>
                   <div className="form-row2">
                     <div className="fg">
                       <label>Имя</label>
@@ -896,8 +937,15 @@ export default function Portfolio() {
                     <label>Сообщение</label>
                     <textarea rows={5} placeholder="Расскажите о проекте..." value={form.msg} onChange={(e) => setForm(f => ({ ...f, msg: e.target.value }))} />
                   </div>
-                  <button type="submit" className="form-submit">Отправить сообщение</button>
-                  <div className="form-note">отправка отключена · напишите через соцсети слева</div>
+                  <button type="submit" className="form-submit" disabled={submitState === "sending"}>
+                    {submitState === "sending" ? "Отправляю..." : "Давайте делать"}
+                  </button>
+                  {submitState === "success" && (
+                    <div className="form-note ok">Сообщение отправлено в Telegram.</div>
+                  )}
+                  {submitState === "error" && (
+                    <div className="form-note err">{submitError || "Ошибка отправки."}</div>
+                  )}
                 </form>
               </div>
             </R>
